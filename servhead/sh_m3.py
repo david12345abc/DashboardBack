@@ -29,7 +29,7 @@ def _as_total_count(value: Any) -> int | None:
 
 
 def present_sh_m3_count(payload: dict[str, Any] | None) -> dict[str, Any]:
-    """Одно число на плитке: план — все обращения месяца по ДатаРегистрации."""
+    """Одно число на плитке: сколько обращений поступило за месяц. Плана нет."""
     if not isinstance(payload, dict):
         return {}
     out = dict(payload)
@@ -40,10 +40,12 @@ def present_sh_m3_count(payload: dict[str, Any] | None) -> dict[str, Any]:
         total = row.get("plan")
         if total is None:
             total = row.get("fact")
+        count = _as_total_count(total)
         rewritten = dict(row)
-        rewritten["plan"] = _as_total_count(total)
-        rewritten["fact"] = None
+        rewritten["plan"] = None
+        rewritten["fact"] = count
         rewritten["kpi_pct"] = None
+        rewritten["has_data"] = bool(count)
         rewritten.pop("color", None)
         return rewritten
 
@@ -58,14 +60,14 @@ def present_sh_m3_count(payload: dict[str, Any] | None) -> dict[str, Any]:
         if total is None:
             total = ytd.get("total_fact")
         ytd_out = dict(ytd)
-        ytd_out["total_plan"] = _as_total_count(total)
-        ytd_out["total_fact"] = None
+        ytd_out["total_plan"] = None
+        ytd_out["total_fact"] = _as_total_count(total)
         ytd_out["kpi_pct"] = None
         out["ytd"] = ytd_out
     debug = out.get("debug")
     if isinstance(debug, dict):
         debug_out = dict(debug)
-        debug_out["rule"] = "tile value = all claims in month by ДатаРегистрации"
+        debug_out["rule"] = "tile value = fact = all claims in month by ДатаРегистрации; plan is empty"
         out["debug"] = debug_out
     return out
 

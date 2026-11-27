@@ -563,7 +563,7 @@ def _is_servhead_m8_tile(kpi: dict) -> bool:
 
 def _is_servhead_lower_better_tile(kpi: dict) -> bool:
     return (
-        _is_servhead_m2_tile(kpi) or _is_servhead_m3_tile(kpi)
+        _is_servhead_m2_tile(kpi)
         or _is_servhead_m5_tile(kpi) or _is_servhead_m8_tile(kpi)
     )
 
@@ -2144,8 +2144,8 @@ def _build_universal_payload(
         if cached_payload is not None:
             return tile_freshness.apply_tile_freshness(cached_payload)
     if _servhead_kpi_views.is_servhead_department(dept) and not include_debug:
-        # v13: графики сервисной службы — план производства (SH-M6) и отставания (SH-M8).
-        servhead_memo_key = f"servhead_dashboard:v13:{ref_y}:{ref_m:02d}"
+        # v14: порядок плиток ОТП, причины на обороте SH-M2, у SH-M3 нет плана.
+        servhead_memo_key = f"servhead_dashboard:v14:{ref_y}:{ref_m:02d}"
         cached_payload = cache_manager.get_memoized_dashboard_payload(servhead_memo_key)
         if cached_payload is not None:
             return tile_freshness.apply_tile_freshness(cached_payload)
@@ -2185,7 +2185,7 @@ def _build_universal_payload(
             dashboard_disk_key = f"c1auto_v6_{ref_y}_{ref_m:02d}"
             dashboard_mem_key = c1auto_memo_key
         elif servhead_memo_key:
-            dashboard_disk_key = f"servhead_v13_{ref_y}_{ref_m:02d}"
+            dashboard_disk_key = f"servhead_v14_{ref_y}_{ref_m:02d}"
             dashboard_mem_key = servhead_memo_key
         elif devdir_memo_key:
             dashboard_disk_key = f"devdir_v9_{ref_y}_{ref_m:02d}"
@@ -2509,6 +2509,12 @@ def _build_universal_payload(
             if goals:
                 tile['goals'] = goals
                 tile['goals_title'] = entry.get('goals_title') or 'Цель договора'
+        if _is_servhead_m2_tile(kpi):
+            goals = lm.get('goals') if isinstance(lm, dict) else None
+            if not isinstance(goals, list):
+                goals = entry.get('goals') if isinstance(entry.get('goals'), list) else []
+            tile['goals'] = goals
+            tile['goals_title'] = entry.get('goals_title') or 'Причина возникновения'
 
         plitki_items.append(tile)
 
@@ -2712,7 +2718,14 @@ def _build_universal_payload(
         'month': ref_m,
         'year': ref_y,
         'kpi_ref_month': ref_m,
-        'Плитки': {'count': len(plitki_items), 'items': plitki_items},
+        'Плитки': {
+            'count': len(plitki_items),
+            'items': (
+                _servhead_kpi_views.order_servhead_tiles(plitki_items)
+                if _servhead_kpi_views.is_servhead_department(dept)
+                else plitki_items
+            ),
+        },
         'Графики': grafiki,
         'Таблицы': tablitsy,
     }

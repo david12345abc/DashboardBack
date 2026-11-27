@@ -50,7 +50,7 @@ TILES: list[dict] = [
             "Факт: из них задачи с процентом завершения 100%."
         ),
         "weight_pct": None,
-        "position": 6,
+        "position": 5,
         **ON_TIME,
     },
     {
@@ -73,7 +73,7 @@ TILES: list[dict] = [
             "а процент завершения не 100%."
         ),
         "weight_pct": None,
-        "position": 7,
+        "position": 6,
         **LATE,
     },
 ]

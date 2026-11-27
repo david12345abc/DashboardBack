@@ -28,6 +28,9 @@ COL_DATE_FACT = "_Fld11618"         # ДатаОкончания
 COL_DATE_PLAN = "_Fld132055"        # ТД_ДатаОкончанияПлан
 COL_STATUS = "_Fld11625RRef"
 COL_PARTNER = "_Fld11624RRef"       # Партнер
+COL_REASON = "_Fld11623RRef"        # ПричинаВозникновения
+REASONS_TABLE = "_Reference396"     # Catalog_ПричиныВозникновенияПретензий
+REASON_UNSPECIFIED = "Не указана"
 
 FIELD_DATE_FACT = "ДатаОкончания"
 FIELD_DATE_PLAN = "ТД_ДатаОкончанияПлан"
@@ -312,6 +315,90 @@ def load_monthly_counts(
         if status_bin is not None and bytes(status_bin) in fact_bins:
             stats[month_key]["fact"] += 1
     return stats
+
+
+def cause_rows(counts: dict[str, int]) -> list[dict[str, Any]]:
+    """Строки оборота: причина и количество, по убыванию количества."""
+    rows = [
+        {"name": name, "count": int(count)}
+        for name, count in counts.items()
+        if int(count) > 0
+    ]
+    rows.sort(key=lambda row: (-row["count"], str(row["name"]).casefold()))
+    return rows
+
+
+def load_in_process_causes_by_month(
+    start_dt: date,
+    end_dt: date,
+) -> dict[str, list[dict[str, Any]]]:
+    """Обращения в статусе «Обрабатывается», сгруппированные по причине возникновения."""
+    sql_start = to_sql_dt(start_dt)
+    sql_end_exclusive = to_sql_dt(end_dt + timedelta(days=1))
+    buckets: dict[str, dict[str, int]] = defaultdict(dict)
+
+    sql = SqlConnection()
+    with sql.connect_ctx() as conn:
+        conn.timeout = 0
+        cur = conn.cursor()
+        fact_bins = resolve_fact_bins(load_status_bins(cur), STATUS_IN_PROCESS)
+        placeholders = ", ".join("?" for _ in fact_bins)
+        cur.execute(
+            f"""
+            SELECT
+                c.[{COL_DATE_REG}],
+                r.[_Description]
+            FROM [{CLAIMS_TABLE}] AS c WITH (NOLOCK)
+            LEFT JOIN [{REASONS_TABLE}] AS r WITH (NOLOCK)
+                ON r.[_IDRRef] = c.[{COL_REASON}]
+            WHERE c.[{COL_MARKED}] = 0x00
+              AND c.[{COL_DATE_REG}] >= ?
+              AND c.[{COL_DATE_REG}] < ?
+              AND c.[{COL_STATUS}] IN ({placeholders})
+            """,
+            sql_start,
+            sql_end_exclusive,
+            *fact_bins,
+        )
+        for date_raw, reason_name in cur.fetchall():
+            registered = sql_to_date(date_raw)
+            if registered is None:
+                continue
+            month_key = f"{registered.year:04d}-{registered.month:02d}"
+            name = str(reason_name or "").strip() or REASON_UNSPECIFIED
+            month_counts = buckets[month_key]
+            month_counts[name] = month_counts.get(name, 0) + 1
+
+    return {month_key: cause_rows(counts) for month_key, counts in buckets.items()}
+
+
+def attach_in_process_causes(
+    payload: dict[str, Any],
+    *,
+    year: int,
+    month: int,
+) -> dict[str, Any]:
+    """На каждую строку месяца — разбивка обращений в обработке по причине."""
+    causes_by_month = load_in_process_causes_by_month(
+        month_start(year, 1),
+        month_end(year, month),
+    )
+    monthly = payload.get("monthly_data")
+    if isinstance(monthly, list):
+        for row in monthly:
+            if not isinstance(row, dict):
+                continue
+            month_num = int(row.get("month") or 0)
+            row_year = int(row.get("year") or year)
+            row["goals"] = causes_by_month.get(f"{row_year:04d}-{month_num:02d}", [])
+    ref_key = f"{year:04d}-{month:02d}"
+    ref_goals = causes_by_month.get(ref_key, [])
+    ref_row = payload.get("last_full_month_row")
+    if isinstance(ref_row, dict):
+        ref_row["goals"] = list(ref_goals)
+    payload["goals"] = list(ref_goals)
+    payload["goals_title"] = "Причина возникновения"
+    return payload
 
 
 def load_monthly_sla_counts(

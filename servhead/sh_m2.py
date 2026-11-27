@@ -10,10 +10,12 @@ SQL: servhead/claims_common.py (_Reference389, _Enum1688).
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from typing import Any
 
 from servhead.claims_common import (
     STATUS_IN_PROCESS,
+    attach_in_process_causes,
     build_claims_status_payload,
     run_cli,
 )
@@ -22,13 +24,17 @@ FACT_STATUSES = STATUS_IN_PROCESS
 
 
 def build_sh_m2_payload(year: int | None = None, month: int | None = None) -> dict[str, Any]:
-    return build_claims_status_payload(
+    now = datetime.now()
+    ref_y = year or now.year
+    ref_m = month or now.month
+    payload = build_claims_status_payload(
         kpi_id="SH-M2",
         fact_statuses=FACT_STATUSES,
         source_module="servhead.sh_m2.sql",
-        year=year,
-        month=month,
+        year=ref_y,
+        month=ref_m,
     )
+    return attach_in_process_causes(payload, year=ref_y, month=ref_m)
 
 
 def build_sh_m2_json(year: int | None = None, month: int | None = None) -> dict[str, Any]:
@@ -60,7 +66,7 @@ from qualdir.sql_tile_cache import get_ytd_via_cache, normalize_period
 
 SH_M2_CACHE_PREFIX = "servhead_sh_m2_claims"
 SH_M2_DISK_TAG = "servhead_sh_m2_sql_payload_v1"
-SH_M2_DISK_VERSION = 1
+SH_M2_DISK_VERSION = 2
 
 
 def cache_path_for_period(year: int | None = None, month: int | None = None) -> _Path:

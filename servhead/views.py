@@ -65,6 +65,16 @@ SERVHEAD_LOWER_BETTER_TILE_IDS: frozenset[str] = frozenset({
     "SH-M8",
 })
 
+# Лицо дашборда ОТП, затем плитки сервисной службы.
+SERVHEAD_TILE_ORDER: tuple[str, ...] = (
+    "SH-M3",
+    "SH-M2",
+    "SH-M1",
+    "SH-M5",
+    "SH-M6",
+    "SH-M8",
+)
+
 _PAYLOAD_BUILDERS = {
     "SH-M1": get_sh_m1_ytd,
     "SH-M2": get_sh_m2_ytd,
@@ -130,6 +140,17 @@ def servhead_m8_tile_matches(kpi_id: str) -> bool:
 
 def servhead_tile_matches(kpi_id: str) -> bool:
     return _normalize_kpi_id(kpi_id) in SERVHEAD_TILE_KPI_IDS
+
+
+def order_servhead_tiles(tiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Поступившие, в обработке, удовлетворены, не в срок, затем остальные."""
+    rank = {kpi_id: index for index, kpi_id in enumerate(SERVHEAD_TILE_ORDER)}
+
+    def sort_key(tile: dict[str, Any]) -> tuple[int, str]:
+        kpi_id = _normalize_kpi_id(tile.get("kpi_id"))
+        return (rank.get(kpi_id, len(rank)), kpi_id)
+
+    return sorted(tiles, key=sort_key)
 
 
 def is_servhead_tile_kpi_id(kpi_id: str) -> bool:
